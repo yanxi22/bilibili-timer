@@ -1,6 +1,6 @@
-## 📖 简介
+> 脚本地址：[Bilibili 使用时间统计](https://greasyfork.org/zh-CN/scripts/569650-bilibili-%E4%BD%BF%E7%94%A8%E6%97%B6%E9%97%B4%E7%BB%9F%E8%AE%A1)
 
-因为作者总是摸鱼，一模就是半天，痛定思痛决定减少摸鱼时间，摸鱼的大头是b站，所以写了这个脚本来统计使用b站的时间
+## 📖 简介
 
 这是一个适用于 B 站（`https://www.bilibili.com/`）的浏览器用户脚本，用来**自动统计每天在 B 站的使用情况**：
 
