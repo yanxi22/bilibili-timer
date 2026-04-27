@@ -4,7 +4,7 @@
 // @name:zh-TW   Bilibili 使用時間統計
 // @name:en      Bilibili Daily Watch Time Tracker
 // @namespace    http://tampermonkey.net/
-// @version      1.7.0
+// @version      1.7.2
 // @description  在 B 站自动统计每日使用时长，可拖拽移动位置，支持深色/浅色主题切换，历史数据支持翻页（默认30条/页）
 // @description:zh-CN 在 B 站自动统计每日使用时长，可拖拽移动位置，支持深色/浅色主题切换，历史数据支持翻页（默认30条/页）
 // @description:zh-TW 在 B 站自動統計每日使用時長，可拖曳移動位置，支援深色/淺色主題切換，歷史資料支援翻頁（預設30條/頁）
@@ -28,6 +28,8 @@
     const DRAG_LEFT_KEY = 'bili_timer:drag_left';
     const THEME_KEY = 'bili_timer:theme';
     const PAGE_SIZE_KEY = 'bili_timer:page_size';
+    const HISTORY_TOP_KEY = 'bili_timer:history_top';
+    const HISTORY_LEFT_KEY = 'bili_timer:history_left';
 
     // 使用 GM_* 存储，跨 www/t 子域互通（Tampermonkey/Violentmonkey 脚本级存储）
     function storeGet(key, def) {
@@ -176,10 +178,19 @@
         if (readTheme() === 'light') {
             panel.classList.add('bili-timer-theme-light');
         }
-        const overlayRect = overlayEl ? overlayEl.getBoundingClientRect() : { bottom: 0, left: 0 };
-        const top = overlayRect.bottom + 8;
+        const savedHistoryTop = storeGet(HISTORY_TOP_KEY, '');
+        const savedHistoryLeft = storeGet(HISTORY_LEFT_KEY, '');
+        let top, left;
+        if (savedHistoryTop && savedHistoryLeft) {
+            top = savedHistoryTop;
+            left = savedHistoryLeft;
+        } else {
+            const overlayRect = overlayEl ? overlayEl.getBoundingClientRect() : { bottom: 0, left: 0 };
+            top = overlayRect.bottom + 8 + 'px';
+            left = overlayRect.left + 'px';
+        }
         panel.style.cssText = `
-            position: fixed; top: ${top}px; left: ${overlayRect.left}px; z-index: 1000000;
+            position: fixed; top: ${top}; left: ${left}; z-index: 1000000;
             background: rgba(0,0,0,0.85); color: #fff; border-radius: 8px;
             padding: 10px 12px; font-size: 12px; max-height: 420px;
             overflow: auto; box-shadow: 0 4px 12px rgba(0,0,0,0.4);
@@ -196,7 +207,10 @@
             const start = (currentPage - 1) * pageSize;
             const pageRows = allRows.slice(start, start + pageSize);
 
-            let html = '<div style="font-weight:600;margin-bottom:6px;">📋 历史数据</div>';
+            let html = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">';
+            html += '<span class="bili-timer-history-title" style="font-weight:600;cursor:grab;user-select:none;">📋 历史数据</span>';
+            html += '<button data-close style="padding:2px 6px;font-size:10px;background:rgba(255,255,255,0.2);border:1px solid rgba(255,255,255,0.3);border-radius:4px;color:#fff;cursor:pointer;">✕</button>';
+            html += '</div>';
 
             html += '<div style="margin-bottom:6px;">';
             html += '<span style="opacity:0.7;font-size:11px;margin-right:4px;">每页</span>';
@@ -221,10 +235,52 @@
                 html += '<div style="opacity:0.7;">暂无记录</div>';
             }
 
-            html += '<button data-close style="margin-top:8px;padding:3px 8px;font-size:11px;background:rgba(255,255,255,0.2);border:1px solid rgba(255,255,255,0.3);border-radius:4px;color:#fff;cursor:pointer;">点击此处关闭</button>';
+            html += '';
 
             panel.innerHTML = html;
         }
+
+        let historyDragInfo = null;
+
+        panel.addEventListener('mousedown', function (e) {
+            if (e.button !== 0) return;
+            if (e.target.closest('button')) return;
+            const rect = panel.getBoundingClientRect();
+            historyDragInfo = {
+                startX: e.clientX,
+                startY: e.clientY,
+                startTop: rect.top,
+                startLeft: rect.left,
+                dragged: false
+            };
+            const titleEl = panel.querySelector('.bili-timer-history-title');
+            if (titleEl) titleEl.style.cursor = 'grabbing';
+
+            const onMove = function (ev) {
+                if (!historyDragInfo) return;
+                const dx = ev.clientX - historyDragInfo.startX;
+                const dy = ev.clientY - historyDragInfo.startY;
+                if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+                    historyDragInfo.dragged = true;
+                    panel.style.top = Math.max(0, historyDragInfo.startTop + dy) + 'px';
+                    panel.style.left = Math.max(0, historyDragInfo.startLeft + dx) + 'px';
+                }
+            };
+
+            const onUp = function () {
+                document.removeEventListener('mousemove', onMove);
+                document.removeEventListener('mouseup', onUp);
+                if (titleEl) titleEl.style.cursor = 'grab';
+                if (historyDragInfo && historyDragInfo.dragged) {
+                    storeSet(HISTORY_TOP_KEY, panel.style.top);
+                    storeSet(HISTORY_LEFT_KEY, panel.style.left);
+                }
+                historyDragInfo = null;
+            };
+
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+        });
 
         panel.addEventListener('click', function (e) {
             const btn = e.target.closest('button');
@@ -391,6 +447,10 @@
                 const nowCollapsed = this.dataset.collapsed === '1' ? false : true;
                 this.dataset.collapsed = nowCollapsed ? '1' : '0';
                 saveCollapsed(nowCollapsed);
+                if (nowCollapsed) {
+                    const hp = document.getElementById('bili-timer-history-panel');
+                    if (hp) hp.remove();
+                }
                 renderOverlay();
             });
 
